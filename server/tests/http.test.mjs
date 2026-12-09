@@ -53,3 +53,20 @@ test('a JSON body sent in several chunks is joined and parsed', async () => {
 test('an empty body is read as an empty object', async () => {
   assert.deepEqual(await readJsonBody(fakeRequest([])), {});
 });
+
+test('a Polish letter split between two chunks is not broken', async () => {
+  const bytes = Buffer.from('{"text":"żółw"}');
+  // Byte 10 is in the middle of the two bytes of "ż"
+  const body = await readJsonBody(fakeRequest([bytes.subarray(0, 10), bytes.subarray(10)]));
+  assert.equal(body.text, 'żółw');
+});
+
+test('a body over the size limit is rejected once with 400', async () => {
+  const bigChunk = Buffer.alloc(3_000_000, 'a');
+  const req = fakeRequest([bigChunk, bigChunk, bigChunk]);
+  await assert.rejects(readJsonBody(req), { status: 400, message: /too large/ });
+});
+
+test('invalid JSON is rejected with 400', async () => {
+  await assert.rejects(readJsonBody(fakeRequest([Buffer.from('{oops')])), { status: 400, message: /Invalid JSON/ });
+});
