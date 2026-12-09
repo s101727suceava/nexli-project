@@ -1,4 +1,4 @@
-import { addSampleGames } from './memory-db.mjs';
+import { addSampleGames, db } from './memory-db.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { config } from '../config.mjs';
@@ -9,6 +9,11 @@ const VALID_STEAM_ID = '76561198000000001';
 
 addSampleGames();
 config.steamApiKey = 'test-key';
+
+// Steam app IDs of two sample games; the other sample games are not on Steam
+const setSteamAppId = db.prepare('UPDATE games SET steam_app_id = ? WHERE id = ?');
+setSteamAppId.run(620, 'portal-2');
+setSteamAppId.run(105600, 'terraria');
 
 function stubSteamResponse(t, { ok = true, payload = {} } = {}) {
   return t.mock.method(globalThis, 'fetch', async () => ({ ok, json: async () => payload }));
@@ -37,4 +42,23 @@ test('an error status from Steam is reported as 502', async (t) => {
 test('a library without a games list (private profile) returns 422', async (t) => {
   stubSteamResponse(t, { payload: { response: {} } });
   await assert.rejects(importSteamLibrary(VALID_STEAM_ID), { status: 422 });
+});
+
+test('owned games are matched to the catalogue, each game once', async (t) => {
+  const fetchStub = stubSteamResponse(t, {
+    payload: { response: { games: [{ appid: 620 }, { appid: 105600 }, { appid: 620 }, { appid: 999999 }] } },
+  });
+  const result = await importSteamLibrary(` ${VALID_STEAM_ID} `);
+
+  assert.deepEqual(result.gameIds.sort(), ['portal-2', 'terraria']);
+  assert.equal(result.ownedCount, 4);
+  assert.equal(result.matchedCount, 2);
+
+  const requestUrl = new URL(fetchStub.mock.calls[0].arguments[0]);
+  assert.equal(requestUrl.searchParams.get('steamid'), VALID_STEAM_ID);
+});
+
+test('a library with no catalogue games returns an empty list', async (t) => {
+  stubSteamResponse(t, { payload: { response: { games: [{ appid: 1 }] } } });
+  assert.deepEqual(await importSteamLibrary(VALID_STEAM_ID), { gameIds: [], ownedCount: 1, matchedCount: 0 });
 });
