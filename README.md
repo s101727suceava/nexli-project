@@ -51,3 +51,27 @@ The import cache is stored in `server/data/steam-cache.json` so an interrupted i
 - `POST /api/steam/import` — import matching games from a public Steam library (requires `STEAM_API_KEY`).
 
 The frontend loads the API catalogue on startup and falls back to the original 23 bundled entries if the API is unavailable. Accounts, unique nicknames, profile details, signed-in users' favorites, published reviews, and recommendation preferences are stored in SQLite; passwords are hashed on the server. Session tokens are stored in the browser. Guest favorites, reviews, and guest recommendation preferences remain in browser `localStorage`. Users can opt in to contributing their favorites and genres anonymously to community recommendations.
+
+## Tests
+
+The tests use the built-in Node.js test runner (`node:test`), so no extra packages are needed.
+
+```sh
+npm test                                          # all tests
+node --test server/tests/steam-service.test.mjs   # one file
+```
+
+Every integration test file imports `server/tests/memory-db.mjs` first. It switches the app to an SQLite database in memory and turns AI mode off, so the tests never change `server/data/nexli.sqlite`, never call Ollama and never need internet access (the Steam API is replaced with a stub).
+
+| File | Kind | What it checks |
+| --- | --- | --- |
+| `recommendation-score.test.mjs` | unit | score weights, the 0–99 range, Jaccard similarity |
+| `game-scoring.test.mjs` | unit | at most 3 games per genre and 12 in total, score reasons, recent releases |
+| `http.test.mjs` | unit | `HttpError`, `sendJson`, bearer tokens, reading JSON bodies in chunks and the size limit |
+| `auth-service.test.mjs` | integration | registration, sign-in, the login limiter, session expiry |
+| `review-service.test.mjs` | integration | review rules and replacing a player's review |
+| `repositories.test.mjs` | integration | favorites, recommendation history and views stored in SQLite |
+| `history-service.test.mjs` | integration | recording game views, the 6-hour limit, each player's own history |
+| `similarity-service.test.mjs` | integration | four similar games per game, rating tie-break, rebuilding the table |
+| `steam-service.test.mjs` | integration | SteamID64 validation, Steam errors, matching a library to the catalogue |
+| `api.test.mjs` | integration | the real HTTP server: 404/405, tokens, bad JSON, malformed paths, a full user flow |
