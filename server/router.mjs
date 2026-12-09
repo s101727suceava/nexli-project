@@ -36,6 +36,13 @@ const routes = [
   pattern: new RegExp(`^${path.replace(/:(\w+)/g, '(?<$1>[^/]+)')}$`),
 }));
 
+// Turns the named groups of a matched path into decoded parameters,
+// e.g. /api/games/half%20life gives { id: 'half life' }
+function decodePathParams(pathname, pattern) {
+  const groups = pathname.match(pattern).groups || {};
+  return Object.fromEntries(Object.entries(groups).map(([key, value]) => [key, decodeURIComponent(value)]));
+}
+
 export async function handleRequest(req, res) {
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
   const samePath = routes.filter((route) => route.pattern.test(url.pathname));
@@ -46,8 +53,7 @@ export async function handleRequest(req, res) {
     return sendJson(res, 404, { error: 'Not found' });
   }
 
-  const groups = url.pathname.match(route.pattern).groups || {};
-  const params = Object.fromEntries(Object.entries(groups).map(([key, value]) => [key, decodeURIComponent(value)]));
+  const params = decodePathParams(url.pathname, route.pattern);
 
   try {
     const body = await route.handler({ req, url, params });
