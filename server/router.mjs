@@ -36,6 +36,18 @@ const routes = [
   pattern: new RegExp(`^${path.replace(/:(\w+)/g, '(?<$1>[^/]+)')}$`),
 }));
 
+// Turns the named groups of a matched path into decoded parameters,
+// e.g. /api/games/half%20life gives { id: 'half life' }.
+// A broken escape such as %E0 is the client's mistake, so it is a 400
+function decodePathParams(pathname, pattern) {
+  const groups = pathname.match(pattern).groups || {};
+  try {
+    return Object.fromEntries(Object.entries(groups).map(([key, value]) => [key, decodeURIComponent(value)]));
+  } catch {
+    throw new HttpError(400, 'The address contains invalid characters.');
+  }
+}
+
 export async function handleRequest(req, res) {
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
   const samePath = routes.filter((route) => route.pattern.test(url.pathname));
@@ -46,10 +58,9 @@ export async function handleRequest(req, res) {
     return sendJson(res, 404, { error: 'Not found' });
   }
 
-  const groups = url.pathname.match(route.pattern).groups || {};
-  const params = Object.fromEntries(Object.entries(groups).map(([key, value]) => [key, decodeURIComponent(value)]));
-
   try {
+    // Decoded inside try: an error here must become a response, not stop the server
+    const params = decodePathParams(url.pathname, route.pattern);
     const body = await route.handler({ req, url, params });
     sendJson(res, 200, body);
   } catch (error) {
