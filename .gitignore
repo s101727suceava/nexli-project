@@ -1,0 +1,23 @@
+# Secrets: only the example file is shared
+.env
+.env.*
+!.env.example
+
+# Dependencies and build output
+node_modules/
+dist/
+*.tsbuildinfo
+vite.config.js
+vite.config.d.ts
+
+# SQLite temporary files (the catalogue itself is nexli.sqlite)
+server/data/*.sqlite-shm
+server/data/*.sqlite-wal
+server/data/steam-cache.json
+
+# Local logs, backups and documents that are not part of the code
+*.log
+restart-log.txt
+test-log.txt
+_backup_before_refactor/
+Claude outputs/
