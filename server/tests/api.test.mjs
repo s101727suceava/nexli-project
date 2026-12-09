@@ -61,3 +61,13 @@ test('register, add a favourite, get recommendations and see them in history', a
   const history = await call('/user/history', { token });
   assert.equal(history.data.recommendations.length, ids.length);
 });
+
+test('a malformed path returns 400 and the server keeps working', async () => {
+  const broken = await call('/games/%E0%A4');
+  assert.equal(broken.status, 400);
+  assert.match(broken.data.error, /invalid characters/);
+
+  const encoded = await call('/games/portal%2D2');
+  assert.equal(encoded.status, 200);
+  assert.equal((await call('/health')).status, 200);
+});
